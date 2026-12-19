@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { api, auth, localMode, signOut } from './api';
+import { api, currentSubject, localMode, signOut } from './api';
+import { authenticate } from './cognito';
 import { Volunteer } from './Volunteer';
 import { Cart, Inventory } from './Shelter';
 import { Orders } from './Orders';
@@ -23,43 +24,75 @@ function AccountForm({ mode, changeMode, close, onAccount }) {
   const [role, setRole] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const title = registering ? 'Create an account' : 'Sign in';
+  const [code, setCode] = useState('');
+  const [message, setMessage] = useState('');
+  const verifying = mode === 'verify';
+  const resetting = mode === 'reset';
+  const title = {register: 'Create an account', 'sign-in': 'Sign in', verify: 'Verify email',
+    forgot: 'Send reset code', reset: 'Reset password'}[mode];
+
+  function switchTo(next) {
+    setPassword(''); setConfirmPassword(''); setCheckedConfirmation(false);
+    setCode(''); setMessage(''); setError('');
+    setRole(''); setShelterInvite(''); setDisplayName('');
+    changeMode(next);
+  }
   const mismatch = checkedConfirmation && password !== confirmPassword;
 
   async function submit(event) {
     event.preventDefault();
     setError('');
-    if (registering && password !== confirmPassword) {
+    if ((registering || resetting) && password !== confirmPassword) {
       setCheckedConfirmation(true);
       return;
     }
     setBusy(true);
     try {
+      if (!localMode) {
+        setMessage('');
+        const next = await authenticate(mode, {email, password, code, displayName});
+        if (next === 'done') {
+          onAccount(await currentSubject(), {displayName, shelterInvite: role === 'SHELTER_COORDINATOR' ? shelterInvite : ''});
+        } else if (next === 'sign-in') {
+          switchTo(next);
+          setMessage('You can now sign in.');
+        } else {
+          if (next !== 'verify') setPassword('');
+          setConfirmPassword(''); setCheckedConfirmation(false); setCode('');
+          changeMode(next);
+        }
+        return;
+      }
       const body = registering ? {email, password, displayName, role,shelterInvite:role === 'SHELTER_COORDINATOR' ? shelterInvite : ''} : {email, password};
       const result = await api(null, registering ? '/auth/register' : '/auth/sign-in', 'POST', body);
       onAccount(result.token);
     } catch (failure) {
-      setError(failure.message);
+      if (!localMode && failure.name === 'UserNotConfirmedException') changeMode('verify');
+      else setError(failure.message);
     } finally {
       setBusy(false);
     }
   }
 
-  return <Modal title={title} close={close}>
+  return <Modal title={title} close={busy ? () => {} : close}>
     <form className="auth-form" onSubmit={submit}>
       {registering && <label>Name<input required autoFocus autoComplete="name" maxLength={80}
         value={displayName} onChange={e => setDisplayName(e.target.value)} /></label>}
-      <label>Email<input type="email" required autoFocus={!registering} autoComplete="email" maxLength={254}
+      <label>Email<input type="email" readOnly={verifying || resetting} required autoFocus={!registering} autoComplete="email" maxLength={254}
         value={email} onChange={e => setEmail(e.target.value)} /></label>
-      <label>Password<input type="password" required minLength={registering ? 12 : undefined} maxLength={128}
-        autoComplete={registering ? 'new-password' : 'current-password'} value={password}
-        onChange={e => setPassword(e.target.value)} /></label>
-      {registering && <>
+      {(verifying || resetting) && <label>Email code<input required autoFocus autoComplete="one-time-code"
+        inputMode="numeric" value={code} onChange={e => setCode(e.target.value)} /></label>}
+      {!verifying && mode !== 'forgot' && <label>{resetting ? 'New password' : 'Password'}<input type="password" required minLength={registering || resetting ? 12 : undefined} maxLength={128}
+        autoComplete={registering || resetting ? 'new-password' : 'current-password'} value={password}
+        onChange={e => setPassword(e.target.value)} /></label>}
+      {(registering || resetting) && <>
         <small>Use at least 12 characters.</small>
         <label>Confirm password<input type="password" required maxLength={128} autoComplete="new-password"
           aria-invalid={mismatch} aria-describedby={mismatch ? 'password-match-error' : undefined}
           value={confirmPassword} onChange={e => setConfirmPassword(e.target.value)} /></label>
         {mismatch && <p className="notice error" id="password-match-error" role="alert">Passwords do not match.</p>}
+      </>}
+      {registering && <>
         <label>Account role<select required value={role} onChange={e => setRole(e.target.value)}>
           <option value="">Choose a role</option>
           <option value="VOLUNTEER">Volunteer</option>
@@ -70,10 +103,21 @@ function AccountForm({ mode, changeMode, close, onAccount }) {
       </>}
       <Notice error>{error}</Notice>
       <button className="primary" disabled={busy}>{busy ? 'Please wait…' : title}</button>
-      <button type="button" className="text-button" disabled={busy} onClick={() => {
-        setPassword(''); setConfirmPassword(''); setCheckedConfirmation(false); setError('');
-        changeMode(registering ? 'sign-in' : 'register');
-      }}>{registering ? 'Already have an account? Sign in' : 'Create an account'}</button>
+      {message && <small role="status">{message}</small>}
+      {verifying && <button type="button" className="text-button" disabled={busy} onClick={async () => {
+        setBusy(true); setError(''); setMessage('');
+        try {
+          await authenticate('resend', {email, code});
+          setMessage('A new code has been sent.');
+        } catch (e) { setError(e.message); }
+        finally { setBusy(false); }
+      }}>Resend code</button>}
+      {!localMode && mode === 'sign-in' && <button type="button" className="text-button" disabled={busy}
+        onClick={() => switchTo('forgot')}>Forgot password?</button>}
+      <button type="button" className="text-button" disabled={busy}
+        onClick={() => switchTo(mode === 'sign-in' ? 'register' : 'sign-in')}>
+        {mode === 'sign-in' ? 'Create an account' : registering ? 'Already have an account? Sign in' : 'Back to sign in'}
+      </button>
     </form>
   </Modal>;
 }
@@ -83,8 +127,8 @@ function Landing({ mode, openLogin, setMode, onAccount, error }) {
     <header className="landing-header"><div className="nav-inner"><Brand />
       <nav aria-label="Explore the lodge"><a href="#how-it-works">How it works</a><a href="#donation-categories">What to donate</a><a href="#impact">Impact</a></nav>
       <div className="button-row">
-      <button className="hero-secondary" onClick={() => openLogin('sign-in')}>{localMode ? 'Sign in' : 'Sign in or create account'}</button>
-      {localMode && <button className="create-account" onClick={() => openLogin('register')}>Create account</button>}
+      <button className="hero-secondary" onClick={() => openLogin('sign-in')}>Sign in</button>
+      <button className="create-account" onClick={() => openLogin('register')}>Create account</button>
     </div></div></header>
     <section className="hero-stage"><div className="hero-copy">
       <p className="eyebrow"><span aria-hidden="true">✧</span> Winter Donation Lodge</p>
@@ -95,7 +139,7 @@ function Landing({ mode, openLogin, setMode, onAccount, error }) {
       <Notice error>{error}</Notice>
     </div><a className="explore-link" href="#how-it-works"><span aria-hidden="true">↓</span> Explore the lodge</a></section>
     <LodgeGuide openLogin={openLogin} />
-    {localMode && mode && <AccountForm {...{mode,onAccount}} changeMode={setMode} close={() => setMode('')} />}
+    {mode && <AccountForm {...{mode,onAccount}} changeMode={setMode} close={() => setMode('')} />}
   </main>;
 }
 
@@ -145,22 +189,32 @@ function App() {
   const [profile,setProfile] = useState(null);
   const [mode,setMode] = useState('');
   const [error,setError] = useState('');
+  const [setup,setSetup] = useState(false);
+  const [details,setDetails] = useState({});
+  const [redeeming,setRedeeming] = useState(false);
+  const [restoring,setRestoring] = useState(!localMode);
   useEffect(() => {
-    if (!auth) return;
-    const fromCallback = new URLSearchParams(location.search).has('code');
-    const renew = user => setToken(user?.expired ? null : user.access_token);
-    auth.events.addUserLoaded(renew);
-    const current = fromCallback ? auth.signinRedirectCallback() : auth.getUser();
-    current.then(user => { if (user) renew(user); }).catch(e => setError(e.message))
-      .finally(() => { if (fromCallback) history.replaceState({}, '', '/'); });
-    return () => auth.events.removeUserLoaded(renew);
+    if (localMode) return;
+    const expired = async () => {
+      await signOut().catch(() => {});
+      setProfile(null); setToken(null); setSetup(false); setDetails({});
+      setMode('sign-in'); setError('Please sign in again.');
+    };
+    window.addEventListener('session-expired', expired);
+    currentSubject().then(setToken).catch(e => setError(e.message)).finally(() => setRestoring(false));
+    return () => window.removeEventListener('session-expired', expired);
   }, []);
   useEffect(() => {
     if (!token) {setProfile(null);return;}
     let active = true;
-    api(token,'/me').then(value => {if (active) setProfile(value);})
+    api(token,'/me').then(value => {if (active) {setProfile(value); setDetails({});}})
       .catch(e => {
         if (!active) return;
+        if (!localMode) {
+          if (e.status === 401) return;
+          setSetup(e.status === 403 ? 'assignment' : 'failure');
+          if (e.status === 403) return;
+        }
         setError(e.message);
         setProfile(null);
         if (localMode && e.status === 401) {
@@ -173,28 +227,64 @@ function App() {
 
   function openLogin(nextMode) {
     setError('');
-    if (localMode) setMode(nextMode);
-    else auth.signinRedirect().catch(e => setError(e.message));
+    setMode(nextMode);
   }
 
-  function onAccount(value) {
+  function onAccount(value, pending) {
     setError('');
     setMode('');
-    sessionStorage.setItem('blanket-session', value);
+    if (localMode) sessionStorage.setItem('blanket-session', value);
+    else setDetails(pending);
     setToken(value);
   }
 
   async function logout() {
-    if (!localMode) {signOut().catch(e => setError(e.message));return;}
     try {
-      await api(token, '/auth/sign-out', 'POST');
-      sessionStorage.removeItem('blanket-session');
+      if (localMode) {
+        await api(token, '/auth/sign-out', 'POST');
+        sessionStorage.removeItem('blanket-session');
+      } else await signOut();
+      setDetails({}); setSetup(false); setError('');
       setToken(null);
       setProfile(null);
       setMode('sign-in');
     } catch (failure) { setError(failure.message); }
   }
 
+  if (restoring || (!localMode && token && !profile && !setup)) return null;
+  if (setup === 'failure') return <Modal title="Unable to load your profile" close={logout}>
+    <Notice error>{error}</Notice>
+    <button className="primary" onClick={() => location.reload()}>Retry</button>
+    <button type="button" className="text-button" onClick={logout}>Sign out</button>
+  </Modal>;
+  if (setup) return <Modal title="Lodge assignment" close={redeeming ? () => {} : logout}>
+    <form className="auth-form" onSubmit={async event => {
+      event.preventDefault();
+      setRedeeming(true);
+      const body = Object.fromEntries(new FormData(event.currentTarget));
+      try {
+        await api(token, '/me/shelter-invitation', 'POST', body);
+        try {
+          setProfile(await api(token, '/me'));
+        } catch (e) {
+          setSetup('failure');
+          throw e;
+        }
+        setSetup(false); setDetails({}); setError('');
+      } catch (e) { setError(e.message); }
+      finally { setRedeeming(false); }
+    }}>
+      <p>Volunteers need lodge approval. Give the lodge your account ID and sign in again after approval.</p>
+      <small>{token}</small>
+      <p>Shelter coordinators can redeem an invitation below.</p>
+      <label>Name<input required name="displayName" maxLength={80} defaultValue={details.displayName} /></label>
+      <label>Shelter invitation code<input required name="shelterInvite" autoComplete="off"
+        maxLength={128} defaultValue={details.shelterInvite} /></label>
+      <Notice error>{error}</Notice>
+      <button className="primary" disabled={redeeming}>Redeem invitation</button>
+      <button type="button" className="text-button" disabled={redeeming} onClick={logout}>Sign out</button>
+    </form>
+  </Modal>;
   return profile ? <Dashboard key={profile.userId} profile={profile} token={token} logout={logout} onProfileChange={setProfile} />
     : <Landing {...{mode,openLogin,setMode,onAccount,error}} />;
 }

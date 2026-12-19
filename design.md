@@ -24,7 +24,7 @@ Deploy the React static build through Amplify Hosting and define the API, Cognit
 
 ## 2. Authentication and authorization
 
-Use one Cognito user pool with an email sign-up and verification flow. Use managed sign-in with an authorization code flow and PKCE for the React app. The browser sends the Cognito access token to the API. Configure a JWT authorizer with the pool issuer and app client audience, and verify that the token presented to protected routes is an access token. Load the application profile using the verified token’s `sub`. A verified Cognito account without an assigned profile sees an account setup message.
+Use one Cognito user pool with an email sign-up and verification flow. Use Amplify Auth with SRP in the winter account form. The browser sends the Cognito access token to the API. Configure a JWT authorizer with the pool issuer and app client audience, and verify that the token presented to protected routes is an access token. Load the application profile using the verified token’s `sub`. A verified Cognito account without an assigned profile sees an account setup message.
 
 | Action | API authorization |
 |---|---|
@@ -57,6 +57,7 @@ Use JSON bodies and return field errors for invalid input, a stock or state conf
 
 | Method and route | Contract |
 |---|---|
+| `POST /me/shelter-invitation` | AWS only. Redeem a single-use invitation for an unassigned subject. |
 | `GET /me` | Return profile, role, and the assigned shelter or lodge information. |
 | `POST /listings` | Create an empty draft owned by the signed-in volunteer. Return its ID. |
 | `GET /listings` | Return published inventory with optional category and size filters and a page token. A volunteer view returns that volunteer’s listings and drafts. |

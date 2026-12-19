@@ -8,6 +8,7 @@ from decimal import Decimal
 from functools import lru_cache
 from urllib.parse import unquote_plus
 
+from .invitations import redeem
 from .photos import LIMIT, AwsPhotos, process_photo
 from .profiles import PHOTO_REQUEST_LIMIT
 from .routes import dispatch
@@ -51,8 +52,12 @@ def handler(event, context):
         body = json.loads(raw)
         if not isinstance(body, dict):
             raise Problem(400, "Expected an object.")
-        data = dispatch(application(), subject, http["method"], event["rawPath"],
-                        event.get("queryStringParameters") or {}, body)
+        service = application()
+        if subject and http["method"] == "POST" and event["rawPath"] == "/me/shelter-invitation":
+            data = service.write(lambda: redeem(service.store, subject, body))
+        else:
+            data = dispatch(service, subject, http["method"], event["rawPath"],
+                            event.get("queryStringParameters") or {}, body)
         status = 200
     except (ValueError, UnicodeError):
         data, status = {"message": "Invalid request."}, 400

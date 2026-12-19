@@ -29,19 +29,40 @@ To test against isolated data, run the local API with `--data <directory>`. The 
 
 ## Deploy to AWS
 
-The local API and Lambda use the same listing, reservation, and pickup rules. Production uses Cognito, API Gateway, Lambda, DynamoDB, private S3 and an optional Rekognition suggestion. Local credential accounts are separate from Cognito accounts. The frontend uses Cognito managed sign-in when the AWS API URL is configured.
+The local API and Lambda use the same listing, reservation, and pickup rules. Production uses Cognito, API Gateway, Lambda, DynamoDB, private S3 and an optional Rekognition suggestion. Local credential accounts are separate from Cognito accounts. When the AWS API URL is configured, the winter account forms use Amplify Auth with Cognito SRP. Amplify persists tokens across reloads in the same tab and refreshes access tokens before protected requests. Users of the previous redirect flow must sign in again.
 
 1. Use an AWS CLI profile with access to the intended AWS account. Install AWS SAM CLI and configure an Amplify Hosting app. Use the Amplify HTTPS origin as `FrontendOrigin`.
-2. Build and deploy the SAM template. Use Region-appropriate, available domain and bucket names. Use a Linux container build for Lambda dependencies if building from macOS.
+2. Update the existing SAM stack in its original region with its existing parameters. Review the change set for resource replacements before applying it. Deploy the Lambda update before the frontend. Use a Linux container build for Lambda dependencies if building from macOS.
 
 ```sh
 sam build --use-container --template-file infrastructure/template.yaml
-sam deploy --guided
+sam deploy --guided --confirm-changeset
 ```
 
-3. Set the Amplify build environment variables in `frontend/.env.example` to the stack outputs. Deploy the React build using `amplify.yml`. For a deployment without a linked repository, build with the same environment locally and upload the contents of `frontend/dist` to the Amplify app.
-4. Create or confirm four Cognito test users. Export their Cognito subject IDs as `COGNITO_SUB_ASHA`, `COGNITO_SUB_MEERA`, `COGNITO_SUB_PRIYA`, and `COGNITO_SUB_RAVI`. Export `USERS_TABLE`, `SHELTERS_TABLE`, `COLLECTIONPOINTS_TABLE`, `LISTINGS_TABLE`, and `ORDERS_TABLE` from stack outputs. Run `PYTHONPATH=backend python3 scripts/seed-aws.py` with boto3 installed and the AWS profile configured. Publish sample stock through the volunteer dashboard.
+3. Map `VITE_API_URL`, `VITE_COGNITO_ISSUER` and `VITE_COGNITO_CLIENT_ID` to `ApiUrl`, `CognitoIssuer` and `CognitoClientId`. Remove `VITE_COGNITO_HOST`. Use the existing public client with SRP and refresh enabled. Never put credentials or a client secret in Vite variables. Deploy the React build using `amplify.yml`. For a deployment without a linked repository, build with the same environment locally and upload the contents of `frontend/dist` to the Amplify app.
+4. Only for a fresh demo environment, create or confirm four Cognito test users. Export their Cognito subject IDs as `COGNITO_SUB_ASHA`, `COGNITO_SUB_MEERA`, `COGNITO_SUB_PRIYA`, and `COGNITO_SUB_RAVI`. Export `USERS_TABLE`, `SHELTERS_TABLE`, `COLLECTIONPOINTS_TABLE`, `LISTINGS_TABLE`, and `ORDERS_TABLE` from stack outputs. Run `PYTHONPATH=backend python3 scripts/seed-aws.py` with boto3 installed and the AWS profile configured. Publish sample stock through the volunteer dashboard.
 5. Repeat the local scenario with real Cognito accounts. Test the phone camera, S3 uploads, category fallback, and concurrent checkout against AWS before recording.
+
+### Production account assignment
+
+Existing profiles continue to use the Cognito `sub` as the Users key. Email verification alone grants no application role. For a new volunteer, an administrator must independently verify the applicant and their confirmed Cognito subject before creating a Users item with `userId` equal to that subject, `displayName`, `role` set to `VOLUNTEER`, `collectionPointId` set to the existing lodge ID and numeric `_revision` set to 1. Use a conditional put with `attribute_not_exists(userId)` to protect existing assignments.
+
+To issue a coordinator invitation, set the operator AWS profile and region, export `USERS_TABLE` and `SHELTERS_TABLE` from the current stack, and run the following with boto3 installed.
+
+```sh
+PYTHONPATH=backend python3 scripts/create-aws-shelter-invite.py seva
+```
+
+Share the code privately. It expires in 24 hours. After email verification, choose **Redeem invitation**. If interrupted, sign in again and reenter the name and code. The protected Lambda route consumes the hashed invitation and creates the profile in one transaction. SQLite invitations remain separate.
+
+### Offline production browser test
+
+With Chrome and Python Playwright installed, build with test values and run the intercepted browser flow. This checks Amplify and the UI without contacting AWS. Rebuild with the real stack outputs before publishing.
+
+```sh
+VITE_API_URL=https://api.example.test VITE_COGNITO_ISSUER=https://cognito-idp.us-east-1.amazonaws.com/us-east-1_Test123 VITE_COGNITO_CLIENT_ID=publictest npm --prefix frontend run build -- --outDir dist-auth-test
+.blanket-run/venv/bin/python tests/browser_cognito.py
+```
 
 ## Checks and specs
 

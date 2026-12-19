@@ -1,37 +1,48 @@
-import { UserManager, WebStorageStateStore } from 'oidc-client-ts';
+import { Amplify } from 'aws-amplify';
+import { fetchAuthSession, signOut } from 'aws-amplify/auth';
+import { cognitoUserPoolsTokenProvider } from 'aws-amplify/auth/cognito';
+import { sessionStorage as tokenStorage } from 'aws-amplify/utils';
 
+export { signOut };
 export const localMode = !import.meta.env.VITE_API_URL;
-const origin = window.location.origin;
 const endpoint = (import.meta.env.VITE_API_URL || '/api').replace(/\/$/, '');
-const host = import.meta.env.VITE_COGNITO_HOST;
 
-export const auth = localMode ? null : new UserManager({
-  authority: import.meta.env.VITE_COGNITO_ISSUER,
-  metadata: {
-    issuer: import.meta.env.VITE_COGNITO_ISSUER,
-    authorization_endpoint: host + '/oauth2/authorize',
-    token_endpoint: host + '/oauth2/token',
-    jwks_uri: import.meta.env.VITE_COGNITO_ISSUER + '/.well-known/jwks.json',
-  },
-  client_id: import.meta.env.VITE_COGNITO_CLIENT_ID,
-  redirect_uri: origin + '/',
-  response_type: 'code',
-  scope: 'openid email',
-  userStore: new WebStorageStateStore({ store: window.sessionStorage }),
-});
+if (!localMode) {
+  Amplify.configure({ Auth: { Cognito: {
+    userPoolId: import.meta.env.VITE_COGNITO_ISSUER.replace(/\/$/, '').split('/').pop(),
+    userPoolClientId: import.meta.env.VITE_COGNITO_CLIENT_ID,
+  } } });
+  cognitoUserPoolsTokenProvider.setKeyValueStorage(tokenStorage);
+}
 
-export async function signOut() {
-  await auth.removeUser();
-  const query = new URLSearchParams({ client_id: import.meta.env.VITE_COGNITO_CLIENT_ID, logout_uri: origin + '/' });
-  window.location.assign(host + '/logout?' + query);
+// Keep only the subject in React. Amplify owns and refreshes the JWTs.
+export async function currentSubject() {
+  return (await fetchAuthSession()).tokens?.accessToken.payload.sub;
+}
+
+async function accessToken(subject, forceRefresh = false) {
+  const jwt = (await fetchAuthSession({ forceRefresh })).tokens?.accessToken;
+  if (!jwt || jwt.payload.sub !== subject) {
+    window.dispatchEvent(new Event('session-expired'));
+    throw new Error('Please sign in again.');
+  }
+  return jwt.toString();
 }
 
 export async function api(token, path, method = 'GET', body) {
-  const headers = token ? { Authorization: 'Bearer ' + token } : {};
+  const protectedRequest = !localMode && token;
+  const bearer = protectedRequest ? await accessToken(token) : token;
+  const headers = bearer ? { Authorization: 'Bearer ' + bearer } : {};
   if (body !== undefined) headers['Content-Type'] = 'application/json';
-  const response = await fetch(endpoint + path, {
+  const send = () => fetch(endpoint + path, {
     method, headers, body: body === undefined ? undefined : JSON.stringify(body),
   });
+  let response = await send();
+  if (protectedRequest && response.status === 401) {
+    headers.Authorization = 'Bearer ' + await accessToken(token, true);
+    response = await send();
+    if (response.status === 401) window.dispatchEvent(new Event('session-expired'));
+  }
   const data = await response.json();
   if (!response.ok) throw Object.assign(new Error(data.message || 'Request failed.'), data, { status: response.status });
   return data;
