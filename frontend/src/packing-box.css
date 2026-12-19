@@ -1,0 +1,131 @@
+/* The clothes sit between the back rim and the front of the carton. */
+.packing-box {
+  --drop-cycle: 1.2s;
+  position: relative;
+  display: inline-block;
+  flex: none;
+  width: 60px;
+  height: 42px;
+  isolation: isolate;
+}
+
+.packing-box::before,
+.packing-box::after,
+.packing-front,
+.packing-flaps,
+.packing-lid {
+  position: absolute;
+  inset: 0;
+}
+
+.packing-box::before {
+  content: '';
+  inset: auto 7px 0 8px;
+  height: 5px;
+  border-radius: 50%;
+  background: #56342126;
+}
+
+.packing-box::after, .packing-lid {
+  clip-path: polygon(17% 55%, 43% 41%, 83% 50%, 56% 66%);
+}
+.packing-box::after { content: ''; background: #744733; z-index: -1; }
+
+.packing-piece { position: absolute; transform-origin: center bottom; }
+.packing-blanket {
+  --drift: -8px;
+  --tilt: -18deg;
+  left: 19px;
+  top: 14px;
+  width: 22px;
+  height: 10px;
+  border: 1px solid #32685b;
+  border-radius: 5px 4px 4px 5px;
+  background: linear-gradient(90deg, #79baab 56%, #ffedbb 56% 67%, #79baab 67% 74%, #ffedbb 74% 81%, #79baab 81%);
+  box-shadow: inset 0 -2px 0 #396d6260;
+  transform: rotate(-8deg);
+}
+.packing-blanket::after {
+  content: '';
+  position: absolute;
+  inset: 2px auto 1px 1px;
+  width: 5px;
+  border: 1px solid #477f70;
+  border-radius: 50%;
+}
+
+.packing-hat {
+  --drift: 9px;
+  --tilt: 20deg;
+  left: 28px;
+  top: 11px;
+  width: 15px;
+  height: 12px;
+  background: #c05250;
+  border: 1px solid #893d41;
+  border-radius: 11px 11px 3px 3px;
+  transform: rotate(11deg);
+}
+.packing-hat::before, .packing-hat::after { content: ''; position: absolute; }
+.packing-hat::before {
+  top: -5px;
+  left: 4px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #fff1d5;
+  box-shadow: inset 0 -1px 0 #d5ae79;
+}
+.packing-hat::after {
+  inset: auto -2px -1px;
+  height: 4px;
+  border-radius: 2px;
+  background: repeating-linear-gradient(90deg, #f7bf97 0 2px, #d49378 2px 3px);
+}
+
+.packing-front {
+  clip-path: polygon(17% 55%, 56% 65%, 83% 50%, 81% 82%, 56% 96%, 19% 85%);
+  background: linear-gradient(90deg, #da9757 56%, #ae6c3e 56%);
+}
+.packing-front::after {
+  content: '';
+  position: absolute;
+  top: 70%;
+  left: 24%;
+  width: 8px;
+  height: 4px;
+  border-left: 2px solid #af5046;
+  border-radius: 1px;
+  background: #fff1cd;
+  transform: skewY(10deg);
+}
+.packing-flaps {
+  clip-path: polygon(17% 54%, 56% 64%, 83% 50%, 94% 57%, 67% 74%, 56% 64%, 45% 75%, 5% 65%);
+  background: linear-gradient(90deg, #f5d09a 56%, #edba7c 56%);
+  transform-origin: 50% 60%;
+}
+.packing-lid { background: linear-gradient(104deg, #e4ac72 42%, #ae5146 42% 53%, #edbc83 53%); }
+.packing-box--packed .packing-flaps, .packing-box--packed .packing-piece { opacity: 0; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .packing-piece { animation: pack-drop var(--drop-cycle) infinite both; }
+  .packing-hat { animation-delay: .55s; }
+  .packing-box--packed .packing-piece { animation-iteration-count: 1; }
+  .packing-box--packed .packing-lid { animation: pack-lid .18s 1.12s backwards; }
+  .packing-box--packed .packing-flaps { animation: fold-flaps .18s 1.12s backwards; }
+}
+
+@keyframes pack-drop {
+  0% { opacity: 0; transform: translate(var(--drift), -8px) rotate(var(--tilt)); }
+  8% { opacity: 1; transform: translate(var(--drift), -8px) rotate(var(--tilt)); animation-timing-function: ease-in; }
+  43% { opacity: 1; transform: translateY(10px) rotate(0); }
+  50%, 100% { opacity: 0; transform: translateY(15px); }
+}
+@keyframes pack-lid {
+  from { opacity: 0; transform: translateY(-3px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes fold-flaps {
+  from { opacity: 1; transform: scaleY(1); }
+  to { opacity: 0; transform: scaleY(.1); }
+}

@@ -1,0 +1,271 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: Blanket Run reservation and pickup API
+Parameters:
+  FrontendOrigin:
+    Type: String
+    Description: HTTPS origin of the React app, without a trailing slash
+    AllowedPattern: 'https://[^/]+'
+  CognitoDomainPrefix:
+    Type: String
+    AllowedPattern: '[a-z0-9][a-z0-9-]{2,61}[a-z0-9]'
+  PhotoBucketName:
+    Type: String
+    AllowedPattern: '[a-z0-9][a-z0-9-]{2,61}[a-z0-9]'
+Globals:
+  Function:
+    Runtime: python3.12
+    CodeUri: ../backend/
+    MemorySize: 512
+    Timeout: 25
+    Environment:
+      Variables:
+        USERS_TABLE: !Ref Users
+        SHELTERS_TABLE: !Ref Shelters
+        COLLECTIONPOINTS_TABLE: !Ref CollectionPoints
+        LISTINGS_TABLE: !Ref Listings
+        ORDERS_TABLE: !Ref Orders
+        PHOTO_BUCKET: !Ref PhotoBucketName
+Resources:
+  UserPool:
+    Type: AWS::Cognito::UserPool
+    Properties:
+      AutoVerifiedAttributes: [email]
+      UsernameAttributes: [email]
+      UsernameConfiguration:
+        CaseSensitive: false
+      Policies:
+        PasswordPolicy:
+          MinimumLength: 12
+      AccountRecoverySetting:
+        RecoveryMechanisms:
+          - Name: verified_email
+            Priority: 1
+  UserPoolClient:
+    Type: AWS::Cognito::UserPoolClient
+    Properties:
+      UserPoolId: !Ref UserPool
+      GenerateSecret: false
+      PreventUserExistenceErrors: ENABLED
+      AllowedOAuthFlowsUserPoolClient: true
+      AllowedOAuthFlows: [code]
+      AllowedOAuthScopes: [openid, email]
+      SupportedIdentityProviders: [COGNITO]
+      CallbackURLs: [!Sub '${FrontendOrigin}/']
+      LogoutURLs: [!Sub '${FrontendOrigin}/']
+  UserPoolDomain:
+    Type: AWS::Cognito::UserPoolDomain
+    Properties:
+      UserPoolId: !Ref UserPool
+      Domain: !Ref CognitoDomainPrefix
+  Api:
+    Type: AWS::Serverless::HttpApi
+    Properties:
+      StageName: $default
+      CorsConfiguration:
+        AllowOrigins: [!Ref FrontendOrigin]
+        AllowHeaders: [Authorization, Content-Type]
+        AllowMethods: [GET, POST, PATCH, PUT, DELETE, OPTIONS]
+      Auth:
+        DefaultAuthorizer: Cognito
+        Authorizers:
+          Cognito:
+            IdentitySource: '$request.header.Authorization'
+            JwtConfiguration:
+              issuer: !GetAtt UserPool.ProviderURL
+              audience: [!Ref UserPoolClient]
+      DefaultRouteSettings:
+        ThrottlingBurstLimit: 60
+        ThrottlingRateLimit: 30
+  Images:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketName: !Ref PhotoBucketName
+      VersioningConfiguration:
+        Status: Enabled
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      CorsConfiguration:
+        CorsRules:
+          - AllowedOrigins: [!Ref FrontendOrigin]
+            AllowedHeaders: ['*']
+            AllowedMethods: [POST, GET]
+            MaxAge: 300
+      LifecycleConfiguration:
+        Rules:
+          - Id: CleanupIncoming
+            Prefix: uploads/
+            Status: Enabled
+            ExpirationInDays: 7
+            NoncurrentVersionExpiration:
+              NoncurrentDays: 7
+  OtpSecret:
+    Type: AWS::SecretsManager::Secret
+    Properties:
+      GenerateSecretString:
+        PasswordLength: 48
+  ApiFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: blanket_run.aws.handler
+      Environment:
+        Variables:
+          OTP_SECRET_ARN: !Ref OtpSecret
+      Events:
+        Root:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Path: /health
+            Method: GET
+            Auth:
+              Authorizer: NONE
+        App:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Path: /{proxy+}
+            Method: ANY
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action: [dynamodb:GetItem, dynamodb:Query]
+              Resource:
+                - !GetAtt Users.Arn
+                - !GetAtt Shelters.Arn
+                - !GetAtt CollectionPoints.Arn
+                - !GetAtt Listings.Arn
+                - !Sub '${Listings.Arn}/index/*'
+                - !GetAtt Orders.Arn
+                - !Sub '${Orders.Arn}/index/*'
+            - Effect: Allow
+              Action: [dynamodb:PutItem]
+              Resource: [!GetAtt Users.Arn, !GetAtt Listings.Arn, !GetAtt Orders.Arn]
+            - Effect: Allow
+              Action: [s3:PutObject]
+              Resource: !Sub 'arn:${AWS::Partition}:s3:::${PhotoBucketName}/uploads/*'
+            - Effect: Allow
+              Action: [s3:GetObject]
+              Resource: !Sub 'arn:${AWS::Partition}:s3:::${PhotoBucketName}/images/*'
+            - Effect: Allow
+              Action: [secretsmanager:GetSecretValue]
+              Resource: !Ref OtpSecret
+  ImageFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: blanket_run.aws.image_worker
+      Events:
+        Upload:
+          Type: S3
+          Properties:
+            Bucket: !Ref Images
+            Events: s3:ObjectCreated:*
+            Filter:
+              S3Key:
+                Rules:
+                  - Name: prefix
+                    Value: uploads/
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action: [dynamodb:GetItem, dynamodb:PutItem]
+              Resource: !GetAtt Listings.Arn
+            - Effect: Allow
+              Action: [s3:GetObjectVersion]
+              Resource: !Sub 'arn:${AWS::Partition}:s3:::${PhotoBucketName}/uploads/*'
+            - Effect: Allow
+              Action: [s3:PutObject]
+              Resource: !Sub 'arn:${AWS::Partition}:s3:::${PhotoBucketName}/images/*'
+            - Effect: Allow
+              Action: [rekognition:DetectLabels]
+              Resource: '*'
+  Users:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - {AttributeName: userId, AttributeType: S}
+      KeySchema:
+        - {AttributeName: userId, KeyType: HASH}
+  Shelters:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - {AttributeName: shelterId, AttributeType: S}
+      KeySchema:
+        - {AttributeName: shelterId, KeyType: HASH}
+  CollectionPoints:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - {AttributeName: collectionPointId, AttributeType: S}
+      KeySchema:
+        - {AttributeName: collectionPointId, KeyType: HASH}
+  Listings:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - {AttributeName: listingId, AttributeType: S}
+        - {AttributeName: createdByUserId, AttributeType: S}
+        - {AttributeName: collectionPointId, AttributeType: S}
+      KeySchema:
+        - {AttributeName: listingId, KeyType: HASH}
+      GlobalSecondaryIndexes:
+        - IndexName: ByCreator
+          KeySchema:
+            - {AttributeName: createdByUserId, KeyType: HASH}
+          Projection:
+            ProjectionType: ALL
+        - IndexName: ByCollection
+          KeySchema:
+            - {AttributeName: collectionPointId, KeyType: HASH}
+          Projection:
+            ProjectionType: ALL
+  Orders:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - {AttributeName: orderId, AttributeType: S}
+        - {AttributeName: shelterId, AttributeType: S}
+        - {AttributeName: collectionPointId, AttributeType: S}
+      KeySchema:
+        - {AttributeName: orderId, KeyType: HASH}
+      GlobalSecondaryIndexes:
+        - IndexName: ByShelter
+          KeySchema:
+            - {AttributeName: shelterId, KeyType: HASH}
+          Projection:
+            ProjectionType: ALL
+        - IndexName: ByCollection
+          KeySchema:
+            - {AttributeName: collectionPointId, KeyType: HASH}
+          Projection:
+            ProjectionType: ALL
+Outputs:
+  ApiUrl:
+    Value: !Sub 'https://${Api}.execute-api.${AWS::Region}.${AWS::URLSuffix}'
+  CognitoIssuer:
+    Value: !GetAtt UserPool.ProviderURL
+  CognitoClientId:
+    Value: !Ref UserPoolClient
+  CognitoHost:
+    Value: !Sub 'https://${CognitoDomainPrefix}.auth.${AWS::Region}.amazoncognito.com'
+  UserPoolId:
+    Value: !Ref UserPool
+  UsersTable:
+    Value: !Ref Users
+  SheltersTable:
+    Value: !Ref Shelters
+  CollectionPointsTable:
+    Value: !Ref CollectionPoints
+  ListingsTable:
+    Value: !Ref Listings
+  OrdersTable:
+    Value: !Ref Orders

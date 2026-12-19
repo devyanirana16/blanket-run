@@ -1,0 +1,55 @@
+# Blanket Run
+
+Reserve winter donations online and hand them over at a single donation lodge.
+
+## Run on a laptop
+
+Use Node.js 20.19+ or 22.12+ and Python 3.11 or 3.12. Run from the project folder:
+
+```sh
+./scripts/run-local.sh
+```
+
+Open **http://127.0.0.1:5173** and choose **Create account**. The local preview uses SQLite-backed email-and-password accounts. Choose **Volunteer** to register at the demo lodge. Choose **Shelter Coordinator** and enter a private, single-use invitation for the assigned shelter. Create an invitation from the project folder:
+
+```sh
+PYTHONPATH=backend .blanket-run/venv/bin/python scripts/create-shelter-invite.py seva
+```
+
+Use `umeed` for the second shelter. Enter the invitation in **Shelter invitation code** during account creation. Use different emails and separate browser sessions for each role. Open **Profile** to update the account name, photo, age, gender, or address. The page shows the assigned shelter for shelter coordinators or the collection point for volunteers.
+
+1. Sign in as a shelter coordinator, add Blue wool gloves, and reserve four pairs.
+2. Sign in as a volunteer in a separate session. Open **Pickup orders**, find the order reference, and select **Start handoff**.
+3. Return to the shelter account and select **Get pickup code** after checking the package.
+4. Enter the code as the volunteer. Both accounts see **Collected**, and one pair of gloves remains available.
+
+Local accounts do not send email. The AWS sign-up flow uses Cognito email verification. The local preview includes sample listing photos, real upload validation and thumbnail generation, and manual category selection.
+
+To test against isolated data, run the local API with `--data <directory>`. The default local database is under `.blanket-run/`.
+
+## Deploy to AWS
+
+The local API and Lambda use the same listing, reservation, and pickup rules. Production uses Cognito, API Gateway, Lambda, DynamoDB, private S3 and an optional Rekognition suggestion. Local credential accounts are separate from Cognito accounts. The frontend uses Cognito managed sign-in when the AWS API URL is configured.
+
+1. Use an AWS CLI profile with access to the intended AWS account. Install AWS SAM CLI and configure an Amplify Hosting app. Use the Amplify HTTPS origin as `FrontendOrigin`.
+2. Build and deploy the SAM template. Use Region-appropriate, available domain and bucket names. Use a Linux container build for Lambda dependencies if building from macOS.
+
+```sh
+sam build --use-container --template-file infrastructure/template.yaml
+sam deploy --guided
+```
+
+3. Set the Amplify build environment variables in `frontend/.env.example` to the stack outputs. Deploy the React build using `amplify.yml`. For a deployment without a linked repository, build with the same environment locally and upload the contents of `frontend/dist` to the Amplify app.
+4. Create or confirm four Cognito test users. Export their Cognito subject IDs as `COGNITO_SUB_ASHA`, `COGNITO_SUB_MEERA`, `COGNITO_SUB_PRIYA`, and `COGNITO_SUB_RAVI`. Export `USERS_TABLE`, `SHELTERS_TABLE`, `COLLECTIONPOINTS_TABLE`, `LISTINGS_TABLE`, and `ORDERS_TABLE` from stack outputs. Run `PYTHONPATH=backend python3 scripts/seed-aws.py` with boto3 installed and the AWS profile configured. Publish sample stock through the volunteer dashboard.
+5. Repeat the local scenario with real Cognito accounts. Test the phone camera, S3 uploads, category fallback, and concurrent checkout against AWS before recording.
+
+## Checks and specs
+
+```sh
+PYTHONPATH=backend .blanket-run/venv/bin/python -m unittest discover -s tests -v
+npm --prefix frontend run build
+```
+
+[Requirements](requirements.md) · [Design](design.md) · [Tasks](tasks.md)
+
+The draft scope uses one lodge, in-person pickup, and issue reporting without a dispute-resolution dashboard. Image assets were generated for the project. List any tools used in the submitted write-up.
