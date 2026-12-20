@@ -250,6 +250,8 @@ small, .muted { color: var(--muted); }
 .order-status[data-status=COLLECTED] { color: #b6ead4; background: #244a41; }
 .order-status[data-status=CANCELLED] { color: #ffc4c4; background: #50303c; }
 .order-status[data-status=HANDOFF_IN_PROGRESS] { color: #c6ddff; background: #293d57; }
+.order-status[data-status=OUT_FOR_DELIVERY] { color: #c6ddff; background: #293d57; }
+.order-status[data-status=RETURN_PENDING] { color: #ffe0a5; background: #59422a; }
 .ordered-items { margin: 1rem 0; padding: 0; list-style: none; }
 .ordered-items li { display: flex; justify-content: space-between; gap: 1rem; border-bottom: 1px solid var(--line); padding: .6rem 0; }
 .pickup,.profile-membership { border: 1px solid var(--line); border-radius: .55rem; background: #293b4f80; padding: .85rem; }

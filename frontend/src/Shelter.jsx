@@ -171,7 +171,7 @@ export function Cart({ token, cart, setCart, storageKey, showOrders }) {
     setSubmission(pending ? 'check' : 'reserve'); setError(''); setConflicts([]);
     try {
       const order = await api(token, '/orders', 'POST', attempt);
-      const reserved = new Set(order.items.map(item => item.listingId));
+      const reserved = new Set((order.originalItems || order.items).map(item => item.listingId));
       setCart(previous => previous.filter(line => !reserved.has(line.listingId)));
       localStorage.removeItem(pendingKey);
       showOrders(order.orderId);

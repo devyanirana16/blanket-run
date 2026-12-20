@@ -1,7 +1,7 @@
 const steps = [
   ['fold', 'Bring winter supplies', 'Drop items at the lodge and publish a listing with a photo, size, and quantity.'],
   ['list', 'Reserve for a shelter', 'Shelter coordinators choose the items and quantities their community needs.'],
-  ['lodge', 'Meet for pickup', 'A volunteer checks the pickup code when the shelter collects its reservation.'],
+  ['lodge', 'Hand over the supplies', 'A volunteer verifies the shelter’s pickup code at the lodge or on delivery.'],
 ];
 
 export function LodgeGuide({ openLogin }) {
@@ -52,7 +52,7 @@ export function DonationImpact({listings,hasMore}){
 }
 
 export function PickupImpact({orders,loading,volunteer}){
-  const states=[['Ready for pickup','READY_FOR_PICKUP'],['In handoff','HANDOFF_IN_PROGRESS'],['Collected','COLLECTED']];
+  const states=[['Ready for pickup',['READY_FOR_PICKUP']],['In progress',['HANDOFF_IN_PROGRESS','OUT_FOR_DELIVERY','RETURN_PENDING']],['Collected',['COLLECTED']]];
   return <Figures title="Pickup totals" scope={volunteer?'Orders at your collection point.':'Orders placed by your shelter.'}
-    figures={states.map(([label,status])=>[label,loading?'—':orders.filter(order=>order.status===status).length])} />;
+    figures={states.map(([label,statuses])=>[label,loading?'—':orders.filter(order=>statuses.includes(order.status)).length])} />;
 }

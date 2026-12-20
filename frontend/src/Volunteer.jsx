@@ -121,7 +121,8 @@ export function Volunteer({ token }) {
     <div className="grid">{items.map(item => <article key={item.listingId} className="listing" data-category={item.category}>
       {item.thumbnailUrl ? <img src={item.thumbnailUrl} loading="lazy" alt="" /> : <div className="photo-placeholder">✦</div>}
       <div className="listing-copy"><span className="tag">{statusLabels[item.status]}</span><h2>{item.title || 'Untitled draft'}</h2>
-      {item.status === 'PUBLISHED' ? <p>{units(item.category,item.availableQuantity)} available · {item.reservedQuantity} reserved · {item.fulfilledQuantity} collected</p>
+      {item.status === 'PUBLISHED' ? <p>{units(item.category,item.availableQuantity)} available · {item.reservedQuantity} reserved · {item.fulfilledQuantity} collected
+        {item.missingQuantity > 0 && ' · ' + units(item.category,item.missingQuantity) + ' missing'}</p>
           : <button className="secondary" onClick={() => edit(item)}>Open draft</button>}</div>
     </article>)}</div>
     {showMore && <button className="secondary" onClick={() => load(showMore).catch(e => setError(e.message))}>Load more</button>}

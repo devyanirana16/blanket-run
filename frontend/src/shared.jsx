@@ -12,6 +12,7 @@ export function units(category, value) {
 
 export const statusLabels = {
   READY_FOR_PICKUP: 'Ready for pickup', HANDOFF_IN_PROGRESS: 'Handoff in progress',
+  OUT_FOR_DELIVERY: 'Out for delivery', RETURN_PENDING: 'Return pending',
   COLLECTED: 'Collected', CANCELLED: 'Cancelled', DRAFT: 'Draft', PUBLISHED: 'Published',
 };
 
