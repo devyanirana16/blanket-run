@@ -42,7 +42,7 @@ def dispatch(service, user_id, method, path, query, body):
             if method == "POST":
                 return service.write(lambda: service.checkout(user, body))
         if len(parts) == 2 and method == "GET":
-            return service.order_view(service.order(user, parts[1]))
+            return service.order_view(service.order(user, parts[1]), user)
         if len(parts) == 3 and method == "POST":
             return service.write(lambda: service.order_action(user, parts[1], parts[2], body))
     raise Problem(404, "Route not found.")
