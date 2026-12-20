@@ -42,7 +42,7 @@ The MVP should demonstrate one complete flow on AWS, from taking a listing photo
 | CART-04 | Reserve the selected quantities and create the order together only if enough stock exists for every selected line. If any selected item runs short, reserve nothing, preserve the cart, highlight the affected line, and let the shelter adjust or uncheck it before trying again. |
 | CART-05 | After success, remove the reserved lines from the cart and leave unchecked lines as they were. Display the order reference, items and quantities, lodge address, and pickup hours. The order is immediately **Ready for pickup**. |
 | CART-06 | Retrying the same checkout after an uncertain response returns the same order and never reserves stock twice. A revised selection after a confirmed stock conflict is a new checkout attempt. |
-| INV-01 | Track listed, available, reserved, and fulfilled quantities. For a published listing with fixed stock, available + reserved + fulfilled equals the quantity listed. Checkout moves stock from available to reserved. Pickup moves it from reserved to fulfilled. Cancellation before handoff releases it from reserved to available. No counter may become negative. |
+| INV-01 | For a published listing, available + reserved + fulfilled + missing equals the quantity listed. Checkout moves units to reserved and verified handoff moves them to fulfilled. Cancellation before handoff or a verified return releases stock to available. A disputed return moves a verified shortage to missing, where it is unavailable for new reservations. No counter may become negative. |
 | INV-02 | When two shelters compete for insufficient stock, commit only reservations the available quantity can satisfy. A failed checkout must create neither an order nor an inventory change. |
 
 ## 5. Pickup, cancellation, and issues
@@ -51,8 +51,10 @@ The MVP should demonstrate one complete flow on AWS, from taking a listing photo
 |---|---|
 | `READY_FOR_PICKUP` | Checkout succeeded and the items are reserved. |
 | `HANDOFF_IN_PROGRESS` | A volunteer at the lodge has claimed the order. |
+| `OUT_FOR_DELIVERY` | The assigned volunteer has confirmed taking the reserved items from the lodge. |
+| `RETURN_PENDING` | The shelter reduced its requested quantities while the order was out. The affected delivery is on hold and the stock is still reserved. |
 | `COLLECTED` | The assigned volunteer verified the shelter’s pickup code and the items were marked fulfilled. |
-| `CANCELLED` | The shelter cancelled before handoff and the reserved stock was released. |
+| `CANCELLED` | The shelter cancelled before handoff or the volunteer confirmed that every item was returned to the lodge. |
 
 | ID | Requirement |
 |---|---|
@@ -63,6 +65,10 @@ The MVP should demonstrate one complete flow on AWS, from taking a listing photo
 | PICK-05 | A shelter can cancel its own order while it is **Ready for pickup**. Cancellation and stock release happen together. If cancellation and **Start handoff** race, only one transition succeeds. |
 | PICK-06 | During handoff, the shelter can **Report an issue** if items are missing or the package was not received. Record the issue on the order, surface it to both parties, block OTP completion while it is open, and keep the stock reserved. The donation drive organizer handles physical review outside the prototype. |
 | PICK-07 | Store each order line’s listing ID, quantity, title, category, and size at checkout. The receipt preserves what was reserved even if the listing’s display details later change. Record who placed the order, who claimed handoff, and the relevant event timestamps. |
+| PICK-08 | A lodge volunteer may claim a ready order by confirming departure with the bundle. Only one volunteer can claim it, whether another volunteer starts pickup or delivery. |
+| PICK-09 | While the order is out for delivery, its shelter can reduce any quantity. Reducing every line to zero requests cancellation. The assigned volunteer brings the removed items back to the lodge. A different volunteer receives the item names and sizes and enters their own count for each line. The count screen and its API responses omit expected quantities. |
+| PICK-10 | A matching count releases the returned quantities exactly once. After a mismatch, the assigned volunteer can prepare a recount, or the receiving volunteer can restock the verified units and file a dispute. A partial return allows the remaining items to be delivered with a fresh code. Returning the whole order or settling its return through a dispute cancels the delivery if no items remain. Additional supplies require a new reservation. |
+| PICK-11 | A return dispute records the order, receiving volunteer, assigned delivery volunteer, restocked and discrepant quantities per listing, and notes. Restocking and dispute creation commit together. Excess items are flagged and require separate intake before they can become available. |
 
 ## 6. Interface and interaction
 
@@ -96,6 +102,8 @@ The MVP should demonstrate one complete flow on AWS, from taking a listing photo
 | AC-06 | The shelter opens the cancellation popup and chooses **No**, then reopens it and chooses **Yes** before handoff. | The first action keeps the reservation. The second cancels it and restores the stock exactly once. |
 | AC-07 | Shelter B opens Shelter A’s order or tries to request its code. | The API denies both actions. Volunteer order responses expose neither the code nor its verifier. |
 | AC-08 | The shelter reports a problem during handoff. | Both parties can see the issue. OTP completion is blocked and the units remain reserved. |
+| AC-10 | The shelter reduces or cancels an order after departure. | The assigned volunteer sees the return list and marks it brought back. A second volunteer counts each item without seeing the expected quantities. A mismatch keeps the stock reserved. A match releases only the returned quantities and allows fulfillment of the remaining delivery. |
+| AC-11 | A lodge volunteer counts two of three blankets and files a dispute. | The two blankets are available, one is marked missing, and the dispute identifies both volunteers. Retrying the report cannot credit stock again. |
 | AC-09 | A volunteer uploads a renamed non-image and enters markup in a listing title. | The file is rejected, and the title is displayed as plain text. |
 
 The working demo should show the deployed AWS flow from photo to reservation to verified pickup. Show the competing-stock case and which unchecked item stayed in the cart. Submission includes a public repository, a short write-up, and a YouTube demo under three minutes. [Winter Hacks rules](https://www.wemakedevs.org/aws/winter/rules)

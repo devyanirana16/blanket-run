@@ -23,6 +23,8 @@ Use `umeed` for the second shelter. Enter the invitation in **Shelter invitation
 3. Return to the shelter account and select **Get pickup code** after checking the package.
 4. Enter the code as the volunteer. Both accounts see **Collected**, and one pair of gloves remains available.
 
+To demo a mid-route change, reserve four blankets and confirm departure through **Start delivery**. The shelter opens **Change delivery** and enters one as the quantity to keep. The assigned volunteer brings the surplus back and chooses **Mark items brought back**. A second volunteer opens the same order, chooses **Count return**, and enters a physical count without seeing the expected quantity. If they receive only two, choose **Report return discrepancy**, enter a note, and file the dispute. Two blankets become available, one is recorded as missing, and the dispute names both volunteers. The shelter can get a fresh pickup code for the blanket still due.
+
 Local accounts do not send email. The AWS sign-up flow uses Cognito email verification. The local preview includes sample listing photos, real upload validation and thumbnail generation, and manual category selection.
 
 To test against isolated data, run the local API with `--data <directory>`. The default local database is under `.blanket-run/`.

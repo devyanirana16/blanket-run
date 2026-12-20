@@ -22,6 +22,8 @@ Use [requirements.md](requirements.md) for scope and acceptance criteria and [de
 - [ ] **T06 · Implement cancellation and handoff assignment.** Cancel a ready order and release stock in one transaction. Claim a ready order for exactly one eligible volunteer. Handle repeated requests and a cancellation racing with a claim. **Done when** a double cancellation restores stock once and a second volunteer cannot take over a claimed order. **Depends on T04.** (`PICK-01`, `PICK-05`, `INV-01`, `AC-04`, `AC-06`)
 - [ ] **T07 · Issue and verify pickup codes.** Implement the shelter-only issuance endpoint, digest storage, expiry, attempt limits, and code replacement using the limits in the design. Restrict verification to the assigned volunteer. Verify and consume the code, complete the order, and update fulfillment counters together. Add the shelter’s code panel and the volunteer’s verification form. **Done when** an invalid or expired code leaves stock reserved and a valid code completes the handoff once. **Depends on T05 and T06.** (`PICK-02`, `PICK-03`, `PICK-04`, `SEC-02`, `AC-05`, `AC-07`)
 - [ ] **T08 · Handle a pickup issue.** Add **Report an issue** for the owning shelter during handoff and show the report to both roles. Block fulfillment while the issue is open and keep the items reserved. **Done when** a reported issue blocks a later verification request even if the code is valid. **Depends on T07.** (`PICK-06`, `AC-08`)
+- [ ] **Handle changes after departure.** Claim a delivery, accept reduced quantities from the owning shelter, and hold returned stock until a second volunteer submits a matching blind count at the lodge. Verify partial returns, full cancellation, a mismatched count, and the race between a change request and a delivery confirmation. (`PICK-08`–`PICK-10`, `AC-10`)
+- [ ] **Resolve a mismatched return.** Let the receiving volunteer restock verified units, mark shortages missing, and record an open dispute naming the delivery volunteer. Verify that the stock update and dispute are atomic and safe to retry. (`PICK-11`, `AC-11`)
 
 ## 3. Real photos and winter UI
 
@@ -51,3 +53,5 @@ If time gets tight, keep mobile photo upload, manual category selection, selecte
 | AC-07 | Another shelter cannot access the order or issue its code. Volunteer responses omit private verification data. |
 | AC-08 | An open issue blocks completion and stock remains reserved. |
 | AC-09 | A renamed non-image is rejected, and listing-title markup displays as plain text. |
+| AC-10 | A second volunteer verifies the physical return without seeing expected quantities. A mismatch leaves stock reserved. A match releases only the returned quantities. |
+| AC-11 | A receiving volunteer restocks the items in hand and files a dispute for any missing or excess items. |

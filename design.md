@@ -71,6 +71,11 @@ Use JSON bodies and return field errors for invalid input, a stock or state conf
 | `POST /orders/{id}/pickup-code` | Issue or replace the code for the owning shelter. Return `code` and `expiresAt` with caching disabled. |
 | `POST /orders/{id}/verify-pickup` | Accept a six-digit string from the assigned volunteer. Return the collected order on success. |
 | `POST /orders/{id}/issue` | Record a shelter-reported issue during handoff. Return the order with its issue and current status. |
+| `POST /orders/{id}/start-delivery` | Claim a ready order and record the assigned volunteer’s departure with the bundle. |
+| `POST /orders/{id}/change-delivery` | The owning shelter submits the quantities to keep for each order line, a change ID, and the preceding change ID when applicable. Pause delivery, invalidate the current code, and record which quantities must come back. |
+| `POST /orders/{id}/return-arrived` | The assigned volunteer marks the bundle brought back to the lodge and opens an independent count for the return. After a discrepancy, this action opens a new count. |
+| `POST /orders/{id}/confirm-return` | A different volunteer at the same lodge submits a count for every return line using the return and receipt IDs. The server compares each line to the expected quantity. A match releases stock and resumes the smaller delivery or cancels the order. |
+| `POST /orders/{id}/report-return-dispute` | The volunteer who submitted the mismatched count records notes and confirms the physical quantities. The server uses that saved count to credit units belonging to the order, marks shortages missing, and records excess for separate intake. |
 
 ## 5. Photo capture and processing
 
@@ -97,15 +102,25 @@ Check an existing order against the caller, shelter, and submitted fingerprint b
 stateDiagram-v2
     [*] --> ReadyForPickup: Checkout commits
     ReadyForPickup --> HandoffInProgress: Volunteer claims
+    ReadyForPickup --> OutForDelivery: Volunteer confirms departure
     ReadyForPickup --> Cancelled: Shelter cancels
     HandoffInProgress --> Collected: Pickup code verified
+    OutForDelivery --> Collected: Pickup code verified
+    OutForDelivery --> ReturnPending: Shelter reduces quantities
+    ReturnPending --> OutForDelivery: Surplus returned
+    ReturnPending --> Cancelled: Entire bundle returned
+    ReturnPending --> OutForDelivery: Dispute filed; some supplies still due
+    ReturnPending --> Cancelled: Dispute filed; no supplies still due
 ```
 
 | Action | Conditions and stock writes |
 |---|---|
 | Claim handoff | Set the volunteer and start time in a conditional order update requiring `READY_FOR_PICKUP` and no prior assignee. A second volunteer sees the existing assignment. |
 | Cancel | In one transaction, require `READY_FOR_PICKUP` and the owning shelter, mark `CANCELLED`, and move each reserved quantity back to available. A repeat returns the cancelled state. |
-| Collect | In one transaction, require `HANDOFF_IN_PROGRESS`, the assigned volunteer, the current valid challenge, and no open issue. Mark `COLLECTED`, consume the challenge, and move each reserved quantity to fulfilled. A repeat returns the collected state without another stock movement. |
+| Collect | In one transaction, require `HANDOFF_IN_PROGRESS` or `OUT_FOR_DELIVERY`, the assigned volunteer, the current valid challenge, and no open issue. Mark `COLLECTED`, consume the challenge, and move each remaining reserved quantity to fulfilled. A repeat returns the collected state without another stock movement. |
+| Change delivery | Check the owning shelter, the current order revision and change ID, and the quantities against the active lines. Store the original receipt and pending return lines on the order. Revoke any current code. A competing verification and a change cannot both commit. |
+| Verify return count | Require a different volunteer at the same lodge and the current counting attempt. The count view omits expected amounts, original quantities, and quantities the shelter wants to keep. A mismatch records the checker and count while holding stock. A match commits the verified receipt, revised order, and inventory movements together. Repeating a matching request cannot move inventory again. |
+| Resolve return with dispute | Use the receiving volunteer’s saved count and the current receipt. Per listing, credit up to the expected return amount and move any shortage to `missingQuantity`. Save an open dispute with both volunteers, notes, and the received, missing, and excess quantities on the order. Commit the revised order, dispute, and stock counters in one transaction. Ordinary inventory exposes only available units for reservation. |
 | Report an issue | Write the reason, reporting user, and timestamp on the in-progress order. Keep the same order status and reserve quantities. The fulfilment transaction requires the issue to be absent or resolved, so issue reporting and code verification cannot both win. The donation drive organizer handles the physical review outside the app. |
 
 ## 7. Pickup code
