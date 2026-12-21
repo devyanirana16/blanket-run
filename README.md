@@ -12,6 +12,10 @@ Judges can request private access to a preassigned demo coordinator account from
 
 Shelter Coordinator accounts are invitation-only. Email verification confirms who controls the email address, and the invitation assigns that account to a specific shelter. Coordinators can view and manage orders for their assigned shelter.
 
+#### Demo Account 
+Email : aditiphagna@gmail.com
+password : Aditi@25101976
+
 ## Tech Stack
 
 | Technology | How Blanket Run uses it |
