@@ -4,7 +4,45 @@ Reserve winter donations online and hand them over at a single donation lodge.
 
 ## Try Blanket Run
 
-Open the [live demo](https://blanket-run-rdsi5d.amplify.app/), choose **Volunteer** when creating an account, and verify your email to get started. Judges who want to try the shelter reservation flow can request access to our demo coordinator account from Team Caffeine Overflow.
+Choose **Volunteer** when creating an account and verify your email to get started. [Open the live demo](https://blanket-run-rdsi5d.amplify.app/).
+
+### Shelter Coordinator access for judges
+
+Judges can request private access to a preassigned demo coordinator account from Team Caffeine Overflow. Use it to browse inventory, reserve items, and track shelter orders without waiting for an invitation.
+
+Shelter Coordinator accounts are invitation-only. Email verification confirms who controls the email address, and the invitation assigns that account to a specific shelter. Coordinators can view and manage orders for their assigned shelter.
+
+## Tech Stack
+
+| Technology | How Blanket Run uses it |
+| --- | --- |
+| React, JavaScript, HTML, and CSS | Build the volunteer and shelter dashboards, donation forms, cart, and delivery and return flows. |
+| Three.js, WebGL, and GLSL | Render the interactive winter lodge, procedural terrain and trees, snowfall, and lighting effects. |
+| Vite, Node.js, and npm | Run the frontend locally, manage dependencies, and build the static site for Amplify Hosting. |
+| AWS Amplify JavaScript library | Integrate the website's account forms with Cognito and manage authenticated browser sessions. |
+| Python and Boto3 | Implement the inventory, reservation, delivery, and return rules and connect the backend to AWS services. |
+| Pillow | Validate uploaded photos, correct their orientation, and generate listing images, thumbnails, and profile photos. |
+| SQLite | Run and verify the app locally with a lightweight database. |
+| Python `unittest` and Playwright | Test account permissions and inventory workflows, and exercise the browser sign-up flow with simulated AWS responses. |
+| AWS SAM CLI, AWS CLI, and Docker | Build Lambda dependencies for Linux, deploy the backend, and manage the AWS demo environment. |
+
+## AWS Services
+
+| AWS service | Where it fits | Why we used it |
+| --- | --- | --- |
+| <img src="https://raw.githubusercontent.com/awslabs/aws-icons-for-plantuml/v23.1/dist/FrontEndWebMobile/Amplify.png" width="28" alt=""> **AWS Amplify Hosting** | Public React site | Hosts the static frontend and provides a stable HTTPS URL across deployments. |
+| <img src="https://raw.githubusercontent.com/awslabs/aws-icons-for-plantuml/v23.1/dist/SecurityIdentityCompliance/Cognito.png" width="28" alt=""> **Amazon Cognito** | Sign-up, email verification, and sign-in | Manages credentials and issues access tokens. The backend uses the signed-in identity to look up the user's lodge or shelter assignment. |
+| <img src="https://raw.githubusercontent.com/awslabs/aws-icons-for-plantuml/v23.1/dist/NetworkingContentDelivery/APIGateway.png" width="28" alt=""> **Amazon API Gateway** | HTTP API | Validates Cognito JWTs on protected routes and forwards requests to Lambda. |
+| <img src="https://raw.githubusercontent.com/awslabs/aws-icons-for-plantuml/v23.1/dist/Compute/Lambda.png" width="28" alt=""> **AWS Lambda** | API handlers and photo worker | Runs reservation, pickup, delivery, and return logic. A separate function processes new photo uploads. |
+| <img src="https://raw.githubusercontent.com/awslabs/aws-icons-for-plantuml/v23.1/dist/Database/DynamoDB.png" width="28" alt=""> **Amazon DynamoDB** | Inventory, orders, profiles, shelters, and collection points | Conditional writes and transactions prevent double reservations and competing pickup claims and keep order and stock changes together. |
+| <img src="https://raw.githubusercontent.com/awslabs/aws-icons-for-plantuml/v23.1/dist/Storage/SimpleStorageService.png" width="28" alt=""> **Amazon S3** | Private storage for donated-item photos | Short-lived presigned requests let the browser upload and display photos while the bucket stays private. |
+| <img src="https://raw.githubusercontent.com/awslabs/aws-icons-for-plantuml/v23.1/dist/ArtificialIntelligence/Rekognition.png" width="28" alt=""> **Amazon Rekognition** | Optional photo-based category suggestions | Suggests a category from image labels. The volunteer confirms the category before publishing. |
+| <img src="https://raw.githubusercontent.com/awslabs/aws-icons-for-plantuml/v23.1/dist/SecurityIdentityCompliance/SecretsManager.png" width="28" alt=""> **AWS Secrets Manager** | Pickup verification secret | Keeps the secret used by the API to generate and verify pickup codes outside the repository. |
+| <img src="https://raw.githubusercontent.com/awslabs/aws-icons-for-plantuml/v23.1/dist/SecurityIdentityCompliance/IdentityandAccessManagement.png" width="28" alt=""> **AWS IAM** | Lambda execution roles | Gives the API and photo worker the AWS permissions they need for their respective tasks. |
+| <img src="https://raw.githubusercontent.com/awslabs/aws-icons-for-plantuml/v23.1/dist/ManagementGovernance/CloudWatch.png" width="28" alt=""> **Amazon CloudWatch** | Lambda logs | Captures request IDs, routes, and outcomes to help diagnose backend failures. |
+| <img src="https://raw.githubusercontent.com/awslabs/aws-icons-for-plantuml/v23.1/dist/ManagementGovernance/CloudFormation.png" width="28" alt=""> **AWS CloudFormation** | Infrastructure deployment | Deploys the backend resources defined in the AWS SAM template as one stack and previews updates through change sets. |
+
+Service icons from [AWS Icons for PlantUML](https://github.com/awslabs/aws-icons-for-plantuml/tree/v23.1), based on the [AWS Architecture Icons](https://aws.amazon.com/architecture/icons/) and available under [CC BY-ND 2.0](https://creativecommons.org/licenses/by-nd/2.0/).
 
 ## Run on a laptop
 
