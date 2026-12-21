@@ -12,6 +12,11 @@ Parameters:
   PhotoBucketName:
     Type: String
     AllowedPattern: '[a-z0-9][a-z0-9-]{2,61}[a-z0-9]'
+  VolunteerSelfSignup:
+    Type: String
+    Description: Allow verified accounts to join the demo lodge as volunteers
+    Default: 'false'
+    AllowedValues: ['true', 'false']
 Globals:
   Function:
     Runtime: python3.12
@@ -114,6 +119,7 @@ Resources:
       Environment:
         Variables:
           OTP_SECRET_ARN: !Ref OtpSecret
+          VOLUNTEER_SELF_SIGNUP: !Ref VolunteerSelfSignup
       Events:
         Root:
           Type: HttpApi
@@ -121,6 +127,14 @@ Resources:
             ApiId: !Ref Api
             Path: /health
             Method: GET
+            Auth:
+              Authorizer: NONE
+        Preflight:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Path: /{proxy+}
+            Method: OPTIONS
             Auth:
               Authorizer: NONE
         App:

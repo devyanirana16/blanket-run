@@ -26,6 +26,8 @@ Deploy the React static build through Amplify Hosting and define the API, Cognit
 
 Use one Cognito user pool with an email sign-up and verification flow. Use Amplify Auth with SRP in the winter account form. The browser sends the Cognito access token to the API. Configure a JWT authorizer with the pool issuer and app client audience, and verify that the token presented to protected routes is an access token. Load the application profile using the verified token’s `sub`. A verified Cognito account without an assigned profile sees an account setup message.
 
+When `VolunteerSelfSignup` is enabled for the demo, the signup form calls `POST /me/volunteer-enrollment` after email verification and sign-in. The route verifies the current Cognito subject and email, uses the Cognito name, and conditionally creates one profile at the default lodge. An existing profile retains its role and assignment. Shelter coordinators redeem an invitation separately.
+
 | Action | API authorization |
 |---|---|
 | Read published inventory | Shelter coordinators with an assigned shelter. |

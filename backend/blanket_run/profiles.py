@@ -6,12 +6,24 @@ import io
 
 from PIL import Image, ImageOps, UnidentifiedImageError
 
-from .service import Problem, label, now, require
+from .service import Problem, VOLUNTEER, label, now, require
 
 PHOTO_LIMIT = 2 * 1024 * 1024
 PHOTO_REQUEST_LIMIT = 4 * ((PHOTO_LIMIT + 2) // 3) + 64
 FIELDS = {"displayName", "age", "gender", "address"}
 GENDERS = {"Woman", "Man", "Non-binary", "Self-described", "Prefer not to say"}
+
+
+def enroll_volunteer(service, user_id, name):
+    existing = service.store.get("Users", user_id)
+    if existing:
+        require(existing.get("role") == VOLUNTEER, 409, "Your account already has an assignment.")
+        return {"assigned": True}
+    display_name = label({"displayName": name}, "displayName", 80)
+    require(service.store.get("CollectionPoints", service.point_id), 503, "The lodge is unavailable.")
+    record = dict(userId=user_id, role=VOLUNTEER, collectionPointId=service.point_id, displayName=display_name)
+    service.store.commit([("Users", record)])
+    return {"assigned": True}
 
 
 def view(service, user):

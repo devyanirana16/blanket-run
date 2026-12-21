@@ -52,7 +52,7 @@ function AccountForm({ mode, changeMode, close, onAccount }) {
         setMessage('');
         const next = await authenticate(mode, {email, password, code, displayName});
         if (next === 'done') {
-          onAccount(await currentSubject(), {displayName, shelterInvite: role === 'SHELTER_COORDINATOR' ? shelterInvite : ''});
+          onAccount(await currentSubject(), {displayName, role, shelterInvite: role === 'SHELTER_COORDINATOR' ? shelterInvite : ''});
         } else if (next === 'sign-in') {
           switchTo(next);
           setMessage('You can now sign in.');
@@ -185,7 +185,8 @@ function Dashboard({ profile, token, logout, onProfileChange }) {
 }
 
 function App() {
-  const [token,setToken] = useState(localMode ? sessionStorage.getItem('blanket-session') : null);
+  const [session,setSession] = useState(() => ({token: localMode ? sessionStorage.getItem('blanket-session') : null}));
+  const {token, joinAsVolunteer} = session;
   const [profile,setProfile] = useState(null);
   const [mode,setMode] = useState('');
   const [error,setError] = useState('');
@@ -197,33 +198,53 @@ function App() {
     if (localMode) return;
     const expired = async () => {
       await signOut().catch(() => {});
-      setProfile(null); setToken(null); setSetup(false); setDetails({});
+      setProfile(null); setSession({}); setSetup(false); setDetails({});
       setMode('sign-in'); setError('Please sign in again.');
     };
     window.addEventListener('session-expired', expired);
-    currentSubject().then(setToken).catch(e => setError(e.message)).finally(() => setRestoring(false));
+    currentSubject().then(token => setSession({token})).catch(e => setError(e.message)).finally(() => setRestoring(false));
     return () => window.removeEventListener('session-expired', expired);
   }, []);
   useEffect(() => {
     if (!token) {setProfile(null);return;}
     let active = true;
-    api(token,'/me').then(value => {if (active) {setProfile(value); setDetails({});}})
+    async function loadProfile() {
+      try {
+        return await api(token, '/me');
+      } catch (failure) {
+        if (!active || !joinAsVolunteer || !failure.volunteerSignup) throw failure;
+      }
+      try {
+        await api(token, '/me/volunteer-enrollment', 'POST');
+      } catch (failure) {
+        if (failure.status !== 409) throw failure;
+      }
+      return api(token, '/me');
+    }
+    loadProfile().then(value => {if (active) {setProfile(value); setDetails({});}})
       .catch(e => {
         if (!active) return;
         if (!localMode) {
           if (e.status === 401) return;
-          setSetup(e.status === 403 ? 'assignment' : 'failure');
-          if (e.status === 403) return;
+          if (e.status === 403 && e.volunteerSignup) {
+            setSetup('volunteer');
+            return;
+          }
+          if (e.status === 403) {
+            setSetup('assignment');
+            return;
+          }
+          setSetup('failure');
         }
         setError(e.message);
         setProfile(null);
         if (localMode && e.status === 401) {
           sessionStorage.removeItem('blanket-session');
-          setToken(null);
+          setSession({});
         }
       });
     return () => {active = false;};
-  }, [token]);
+  }, [token, joinAsVolunteer]);
 
   function openLogin(nextMode) {
     setError('');
@@ -235,7 +256,23 @@ function App() {
     setMode('');
     if (localMode) sessionStorage.setItem('blanket-session', value);
     else setDetails(pending);
-    setToken(value);
+    setSession({token: value, joinAsVolunteer: !localMode && pending?.role === 'VOLUNTEER'});
+  }
+
+  async function completeAssignment(path, body) {
+    setRedeeming(true);
+    setError('');
+    try {
+      await api(token, path, 'POST', body);
+      try {
+        setProfile(await api(token, '/me'));
+      } catch (failure) {
+        setSetup('failure');
+        throw failure;
+      }
+      setSetup(false); setDetails({});
+    } catch (failure) { setError(failure.message); }
+    finally { setRedeeming(false); }
   }
 
   async function logout() {
@@ -245,7 +282,7 @@ function App() {
         sessionStorage.removeItem('blanket-session');
       } else await signOut();
       setDetails({}); setSetup(false); setError('');
-      setToken(null);
+      setSession({});
       setProfile(null);
       setMode('sign-in');
     } catch (failure) { setError(failure.message); }
@@ -258,24 +295,16 @@ function App() {
     <button type="button" className="text-button" onClick={logout}>Sign out</button>
   </Modal>;
   if (setup) return <Modal title="Lodge assignment" close={redeeming ? () => {} : logout}>
-    <form className="auth-form" onSubmit={async event => {
+    <form className="auth-form" onSubmit={event => {
       event.preventDefault();
-      setRedeeming(true);
       const body = Object.fromEntries(new FormData(event.currentTarget));
-      try {
-        await api(token, '/me/shelter-invitation', 'POST', body);
-        try {
-          setProfile(await api(token, '/me'));
-        } catch (e) {
-          setSetup('failure');
-          throw e;
-        }
-        setSetup(false); setDetails({}); setError('');
-      } catch (e) { setError(e.message); }
-      finally { setRedeeming(false); }
+      completeAssignment('/me/shelter-invitation', body);
     }}>
-      <p>Volunteers need lodge approval. Give the lodge your account ID and sign in again after approval.</p>
-      <small>{token}</small>
+      {setup === 'volunteer' ? <button type="button" className="secondary" disabled={redeeming}
+        onClick={() => completeAssignment('/me/volunteer-enrollment')}>Join as a volunteer</button> : <>
+        <p>Volunteers need lodge approval. Give the lodge your account ID and sign in again after approval.</p>
+        <small>{token}</small>
+      </>}
       <p>Shelter coordinators can redeem an invitation below.</p>
       <label>Name<input required name="displayName" maxLength={80} defaultValue={details.displayName} /></label>
       <label>Shelter invitation code<input required name="shelterInvite" autoComplete="off"

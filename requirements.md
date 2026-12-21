@@ -18,6 +18,7 @@ The MVP should demonstrate one complete flow on AWS, from taking a listing photo
 | AUTH-03 | Shelter coordinators can browse published inventory, use a cart, and access orders for their own shelter. Multiple coordinators from the same shelter share that shelter’s order history. Record who placed each order. |
 | AUTH-04 | Volunteers can manage their own listings and see pickup orders at their assigned collection point. The on-duty volunteer can handle an order containing listings created by other volunteers. |
 | AUTH-05 | Prepare one volunteer and two coordinators from different shelters for the demo. Use a second volunteer at the same lodge to test competing handoff claims. |
+| AUTH-06 | When demo volunteer self-service is enabled, a user can choose Volunteer, verify their email, and join the default lodge without manual approval. Shelter coordinator enrollment requires a valid invitation. |
 
 ## 3. Listings and mobile photo capture
 

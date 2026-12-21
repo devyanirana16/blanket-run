@@ -51,7 +51,9 @@ sam deploy --guided --confirm-changeset
 
 ### Production account assignment
 
-Existing profiles continue to use the Cognito `sub` as the Users key. Email verification alone grants no application role. For a new volunteer, an administrator must independently verify the applicant and their confirmed Cognito subject before creating a Users item with `userId` equal to that subject, `displayName`, `role` set to `VOLUNTEER`, `collectionPointId` set to the existing lodge ID and numeric `_revision` set to 1. Use a conditional put with `attribute_not_exists(userId)` to protect existing assignments.
+Existing profiles continue to use the Cognito `sub` as the Users key. For a demo with sample data, set the SAM stack parameter `VolunteerSelfSignup` to `true`. A user who chooses **Volunteer** and verifies their email is assigned to the default lodge. A verified user who returns to sign in before enrollment is complete can select **Join as a volunteer** on the assignment screen. Lambda reads the verified identity from Cognito and creates the Users row with a conditional write. Repeated enrollment preserves the existing profile. Deploy the updated backend before promoting the updated frontend to the existing Amplify production environment.
+
+The setting defaults to `false` because an enrolled volunteer can view and claim lodge pickups. With self-service disabled, a lodge administrator independently verifies applicants and creates their Users record using the confirmed Cognito subject as `userId`, their `displayName`, the role `VOLUNTEER`, the existing `collectionPointId`, and numeric `_revision` set to 1. Use `attribute_not_exists(userId)` for the conditional put.
 
 To issue a coordinator invitation, set the operator AWS profile and region, export `USERS_TABLE` and `SHELTERS_TABLE` from the current stack, and run the following with boto3 installed.
 
