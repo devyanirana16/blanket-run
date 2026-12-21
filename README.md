@@ -2,6 +2,10 @@
 
 Reserve winter donations online and hand them over at a single donation lodge.
 
+## Try Blanket Run
+
+Open the [live demo](https://blanket-run-rdsi5d.amplify.app/), choose **Volunteer** when creating an account, and verify your email to get started. Judges who want to try the shelter reservation flow can request access to our demo coordinator account from Team Caffeine Overflow.
+
 ## Run on a laptop
 
 Use Node.js 20.19+ or 22.12+ and Python 3.11 or 3.12. Run from the project folder:
